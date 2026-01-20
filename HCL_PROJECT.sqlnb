@@ -1,0 +1,615 @@
+cells:
+  - kind: 2
+    value: "-- =========================================\r
+
+      -- File Name  : 01_departments.sql\r
+
+      -- Purpose    : Stores department details\r
+
+      -- =========================================\r
+
+      \r
+
+      CREATE TABLE departments (\r
+
+      \    department_id NUMBER PRIMARY KEY,\r
+
+      \    department_name VARCHAR2(100) NOT NULL UNIQUE\r
+
+      );\r\n"
+    languageId: oracle-sql
+  - kind: 2
+    value: "-- =========================================\r
+
+      -- File Name  : 02_employees.sql\r
+
+      -- Purpose    : Stores employee information\r
+
+      -- =========================================\r
+
+      \r
+
+      CREATE TABLE employees (\r
+
+      \    employee_id   NUMBER PRIMARY KEY,\r
+
+      \    first_name    VARCHAR2(50) NOT NULL,\r
+
+      \    last_name     VARCHAR2(50) NOT NULL,\r
+
+      \    email         VARCHAR2(100) UNIQUE,\r
+
+      \    salary        NUMBER(10,2) CHECK (salary > 0),\r
+
+      \    department_id NUMBER NOT NULL,\r
+
+      \    hire_date     DATE DEFAULT SYSDATE,\r
+
+      \r
+
+      \    CONSTRAINT fk_emp_dept\r
+
+      \    FOREIGN KEY (department_id)\r
+
+      \    REFERENCES departments(department_id)\r
+
+      );\r\n"
+    languageId: oracle-sql
+  - kind: 2
+    value: "-- =========================================\r
+
+      -- File Name  : 03_salary_history.sql\r
+
+      -- Purpose    : Maintains salary audit history\r
+
+      -- =========================================\r
+
+      \r
+
+      CREATE TABLE salary_history (\r
+
+      \    history_id   NUMBER PRIMARY KEY,\r
+
+      \    employee_id  NUMBER NOT NULL,\r
+
+      \    old_salary   NUMBER(10,2),\r
+
+      \    new_salary   NUMBER(10,2),\r
+
+      \    change_date  DATE DEFAULT SYSDATE,\r
+
+      \r
+
+      \    CONSTRAINT fk_salary_emp\r
+
+      \    FOREIGN KEY (employee_id)\r
+
+      \    REFERENCES employees(employee_id)\r
+
+      );\r\n"
+    languageId: oracle-sql
+  - kind: 2
+    value: "-- =========================================\r
+
+      -- File Name  : 04_sequences.sql\r
+
+      -- Purpose    : Auto-generate primary keys\r
+
+      -- =========================================\r
+
+      \r
+
+      CREATE SEQUENCE emp_seq START WITH 1 INCREMENT BY 1;\r
+
+      CREATE SEQUENCE salary_history_seq START WITH 1 INCREMENT BY 1;\r\n"
+    languageId: oracle-sql
+  - kind: 2
+    value: "-- =========================================\r
+
+      -- File Name  : 05_triggers.sql\r
+
+      -- Purpose    : Business rules & audit logging\r
+
+      -- =========================================\r
+
+      \r
+
+      -- Prevent future hire dates\r
+
+      CREATE OR REPLACE TRIGGER emp_hire_date_check\r
+
+      BEFORE INSERT ON employees\r
+
+      FOR EACH ROW\r
+
+      BEGIN\r
+
+      \    IF :NEW.hire_date > SYSDATE THEN\r
+
+      \        RAISE_APPLICATION_ERROR(-20001, 'Hire date cannot be in the
+      future');\r
+
+      \    END IF;\r
+
+      END;\r
+
+      /\r\n"
+    languageId: oracle-sql
+  - kind: 2
+    value: "-- Audit salary changes\r
+
+      CREATE OR REPLACE TRIGGER emp_salary_audit\r
+
+      AFTER UPDATE OF salary ON employees\r
+
+      FOR EACH ROW\r
+
+      BEGIN\r
+
+      \    INSERT INTO salary_history (\r
+
+      \        history_id,\r
+
+      \        employee_id,\r
+
+      \        old_salary,\r
+
+      \        new_salary\r
+
+      \    )\r
+
+      \    VALUES (\r
+
+      \        salary_history_seq.NEXTVAL,\r
+
+      \        :OLD.employee_id,\r
+
+      \        :OLD.salary,\r
+
+      \        :NEW.salary\r
+
+      \    );\r
+
+      END;\r
+
+      /\r\n"
+    languageId: oracle-sql
+  - kind: 2
+    value: "-- =========================================\r
+
+      -- File Name  : 06_package_spec.sql\r
+
+      -- Purpose    : Employee management interface\r
+
+      -- =========================================\r
+
+      \r
+
+      CREATE OR REPLACE PACKAGE emp_management AS\r
+
+      \r
+
+      \    PROCEDURE hire_employee (\r
+
+      \        p_emp_id     IN NUMBER,\r
+
+      \        p_first_name IN VARCHAR2,\r
+
+      \        p_last_name  IN VARCHAR2,\r
+
+      \        p_email      IN VARCHAR2,\r
+
+      \        p_salary     IN NUMBER,\r
+
+      \        p_dept_id    IN NUMBER\r
+
+      \    );\r
+
+      \r
+
+      \    PROCEDURE update_salary (\r
+
+      \        p_emp_id     IN NUMBER,\r
+
+      \        p_new_salary IN NUMBER\r
+
+      \    );\r
+
+      \r
+
+      \    FUNCTION calculate_bonus (\r
+
+      \        p_emp_id        IN NUMBER,\r
+
+      \        p_bonus_percent IN NUMBER\r
+
+      \    ) RETURN NUMBER;\r
+
+      \r
+
+      \    PROCEDURE terminate_employee (\r
+
+      \        p_emp_id IN NUMBER\r
+
+      \    );\r
+
+      \r
+
+      END emp_management;\r
+
+      /\r\n"
+    languageId: oracle-sql
+  - kind: 2
+    value: "-- =========================================\r
+
+      -- File Name  : 07_package_body.sql\r
+
+      -- Purpose    : Business logic implementation\r
+
+      -- =========================================\r
+
+      \r
+
+      CREATE OR REPLACE PACKAGE BODY emp_management AS\r
+
+      \r
+
+      \    PROCEDURE hire_employee (\r
+
+      \        p_emp_id     IN NUMBER,\r
+
+      \        p_first_name IN VARCHAR2,\r
+
+      \        p_last_name  IN VARCHAR2,\r
+
+      \        p_email      IN VARCHAR2,\r
+
+      \        p_salary     IN NUMBER,\r
+
+      \        p_dept_id    IN NUMBER\r
+
+      \    ) IS\r
+
+      \    BEGIN\r
+
+      \        INSERT INTO employees\r
+
+      \        VALUES (\r
+
+      \            p_emp_id,\r
+
+      \            p_first_name,\r
+
+      \            p_last_name,\r
+
+      \            p_email,\r
+
+      \            p_salary,\r
+
+      \            p_dept_id,\r
+
+      \            SYSDATE\r
+
+      \        );\r
+
+      \    END;\r
+
+      \r
+
+      \    PROCEDURE update_salary (\r
+
+      \        p_emp_id     IN NUMBER,\r
+
+      \        p_new_salary IN NUMBER\r
+
+      \    ) IS\r
+
+      \    BEGIN\r
+
+      \        UPDATE employees\r
+
+      \        SET salary = p_new_salary\r
+
+      \        WHERE employee_id = p_emp_id;\r
+
+      \    END;\r
+
+      \r
+
+      \    FUNCTION calculate_bonus (\r
+
+      \        p_emp_id        IN NUMBER,\r
+
+      \        p_bonus_percent IN NUMBER\r
+
+      \    ) RETURN NUMBER IS\r
+
+      \        v_salary employees.salary%TYPE;\r
+
+      \    BEGIN\r
+
+      \        SELECT salary INTO v_salary\r
+
+      \        FROM employees\r
+
+      \        WHERE employee_id = p_emp_id;\r
+
+      \r
+
+      \        RETURN v_salary * p_bonus_percent;\r
+
+      \    END;\r
+
+      \r
+
+      \    PROCEDURE terminate_employee (\r
+
+      \        p_emp_id IN NUMBER\r
+
+      \    ) IS\r
+
+      \    BEGIN\r
+
+      \        DELETE FROM employees\r
+
+      \        WHERE employee_id = p_emp_id;\r
+
+      \    END;\r
+
+      \r
+
+      END emp_management;\r
+
+      /\r\n"
+    languageId: oracle-sql
+  - kind: 2
+    value: "-- =========================================\r
+
+      -- File Name  : 08_indexes.sql\r
+
+      -- Purpose    : Performance optimization\r
+
+      -- =========================================\r
+
+      \r
+
+      CREATE INDEX idx_emp_dept   ON employees(department_id);\r
+
+      CREATE INDEX idx_emp_salary ON employees(salary);\r
+
+      CREATE INDEX idx_emp_name   ON employees(UPPER(last_name));\r\n"
+    languageId: oracle-sql
+  - kind: 2
+    value: "-- =========================================\r
+
+      -- File Name  : 11_insert_departments.sql\r
+
+      -- Purpose    : Insert sample departments\r
+
+      -- =========================================\r
+
+      \r
+
+      INSERT INTO departments (department_id, department_name)\r
+
+      VALUES (10, 'IT');\r
+
+      \r
+
+      INSERT INTO departments (department_id, department_name)\r
+
+      VALUES (20, 'HR');\r
+
+      \r
+
+      INSERT INTO departments (department_id, department_name)\r
+
+      VALUES (30, 'Finance');\r
+
+      \r
+
+      INSERT INTO departments (department_id, department_name)\r
+
+      VALUES (40, 'Marketing');\r
+
+      \r
+
+      COMMIT;\r\n"
+    languageId: oracle-sql
+  - kind: 2
+    value: "-- =========================================\r
+
+      -- File Name  : 12_insert_employees.sql\r
+
+      -- Purpose    : Insert sample employees\r
+
+      -- Note       : Hire date default is SYSDATE\r
+
+      -- =========================================\r
+
+      \r
+
+      INSERT INTO employees(employee_id, first_name, last_name, email, salary,
+      department_id, hire_date)\r
+
+      VALUES (101, 'John', 'Doe', 'john.doe@gmail.com', 50000, 10, SYSDATE);\r
+
+      \r
+
+      INSERT INTO employees(employee_id, first_name, last_name, email, salary,
+      department_id, hire_date)\r
+
+      VALUES (102, 'Neha', 'Patil', 'neha.patil@gmail.com', 45000, 20,
+      SYSDATE);\r
+
+      \r
+
+      INSERT INTO employees(employee_id, first_name, last_name, email, salary,
+      department_id, hire_date)\r
+
+      VALUES (103, 'Amit', 'Sharma', 'amit.sharma@gmail.com', 60000, 10,
+      SYSDATE);\r
+
+      \r
+
+      INSERT INTO employees(employee_id, first_name, last_name, email, salary,
+      department_id, hire_date)\r
+
+      VALUES (104, 'Riya', 'Singh', 'riya.singh@gmail.com', 52000, 30,
+      SYSDATE);\r
+
+      \r
+
+      INSERT INTO employees(employee_id, first_name, last_name, email, salary,
+      department_id, hire_date)\r
+
+      VALUES (105, 'Karan', 'Mehta', 'karan.mehta@gmail.com', 48000, 40,
+      SYSDATE);\r
+
+      \r
+
+      COMMIT;\r\n"
+    languageId: oracle-sql
+  - kind: 2
+    value: "-- =========================================\r
+
+      -- File Name  : 13_update_salary_test.sql\r
+
+      -- Purpose    : Test Salary Update trigger\r
+
+      -- =========================================\r
+
+      \r
+
+      UPDATE employees\r
+
+      SET salary = 55000\r
+
+      WHERE employee_id = 101;\r
+
+      \r
+
+      UPDATE employees\r
+
+      SET salary = 70000\r
+
+      WHERE employee_id = 103;\r
+
+      \r
+
+      COMMIT;\r\n"
+    languageId: oracle-sql
+  - kind: 2
+    value: "-- Employees earning above department average\r
+
+      SELECT e.first_name,\r
+
+      \       e.salary,\r
+
+      \       (SELECT AVG(salary)\r
+
+      \        FROM employees\r
+
+      \        WHERE department_id = e.department_id) AS dept_avg\r
+
+      FROM employees e\r
+
+      WHERE e.salary >\r
+
+      \      (SELECT AVG(salary)\r
+
+      \       FROM employees\r
+
+      \       WHERE department_id = e.department_id);\r\n"
+    languageId: oracle-sql
+  - kind: 2
+    value: "-- Rank employees by salary within department\r
+
+      SELECT first_name,\r
+
+      \       salary,\r
+
+      \       department_id,\r
+
+      \       RANK() OVER (\r
+
+      \           PARTITION BY department_id\r
+
+      \           ORDER BY salary DESC\r
+
+      \       ) AS rank_in_dept\r
+
+      FROM employees;\r\n"
+    languageId: oracle-sql
+  - kind: 2
+    value: "\r
+
+      -- hire employee test \r
+
+      \r
+
+      BEGIN\r
+
+      \    emp_management.hire_employee(\r
+
+      \        106, 'sam', 'rao',\r
+
+      \        'samrao@example.com',\r
+
+      \        50000, 10\r
+
+      \    );\r
+
+      \    DBMS_OUTPUT.PUT_LINE('Employee hired');\r
+
+      END;\r
+
+      /\r\n"
+    languageId: oracle-sql
+  - kind: 2
+    value: "-- calculate bonus test\r
+
+      DECLARE\r
+
+      \    v_bonus NUMBER;\r
+
+      BEGIN\r
+
+      \    v_bonus := emp_management.calculate_bonus(101, 0.15);\r
+
+      \    DBMS_OUTPUT.PUT_LINE('Bonus = ' || v_bonus);\r
+
+      END;\r
+
+      /\r\n"
+    languageId: oracle-sql
+  - kind: 2
+    value: "--update salary test\r
+
+      BEGIN\r
+
+      \    emp_management.update_salary(101, 60000);\r
+
+      \    DBMS_OUTPUT.PUT_LINE('Salary updated');\r
+
+      END;\r
+
+      /\r\n"
+    languageId: oracle-sql
+  - kind: 2
+    value: "SELECT * FROM salary_history WHERE employee_id = 101;\r\n"
+    languageId: oracle-sql
+  - kind: 2
+    value: "--terminate employee test\r
+
+      BEGIN\r
+
+      \    emp_management.terminate_employee(105);\r
+
+      \    DBMS_OUTPUT.PUT_LINE('Employee terminated');\r
+
+      END;"
+    languageId: oracle-sql
+  - kind: 2
+    value: SELECT * FROM employees;
+    languageId: oracle-sql
