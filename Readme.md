@@ -344,3 +344,21 @@ END;
 *   **`DBMS_OUTPUT.PUT_LINE(...)`**: Output ko screen par print karta hai (debugging ke liye useful).
 
 Umeed hai isse aapko is SQL notebook ka har hissa aache se samajh aa gaya hoga!
+
+email check for all domains
+
+ALTER TABLE employees
+ADD CONSTRAINT chk_valid_email
+CHECK (
+    email IS NULL
+    OR (
+        INSTR(email, '@') > 1
+        AND INSTR(email, '@') = INSTR(email, '@', 1, 1)
+        AND INSTR(email, '.', INSTR(email, '@')) > INSTR(email, '@') + 1
+        AND email NOT LIKE '%@.%'
+        AND email NOT LIKE '%.@%'
+        AND email NOT LIKE '%..%'
+        AND email NOT LIKE '@%'
+        AND email NOT LIKE '%@'
+    )
+);
